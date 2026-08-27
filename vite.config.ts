@@ -150,7 +150,14 @@ function vitePluginManusDebugCollector(): Plugin {
   };
 }
 
-const plugins = [react(), tailwindcss(), jsxLocPlugin(), vitePluginManusRuntime(), vitePluginManusDebugCollector()];
+// The Manus-only runtime and local log collector are excluded from Vercel builds.
+const isVercelBuild = process.env.VERCEL === "1";
+const plugins = [
+  react(),
+  tailwindcss(),
+  jsxLocPlugin(),
+  ...(isVercelBuild ? [] : [vitePluginManusRuntime(), vitePluginManusDebugCollector()]),
+];
 
 export default defineConfig({
   plugins,
@@ -167,6 +174,9 @@ export default defineConfig({
   build: {
     outDir: path.resolve(import.meta.dirname, "dist/public"),
     emptyOutDir: true,
+    // The workspace includes a large markdown-rendering dependency. Skipping
+    // size-report compression prevents an unnecessary memory spike in CI.
+    reportCompressedSize: !isVercelBuild,
   },
   server: {
     host: true,
