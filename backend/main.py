@@ -13,8 +13,25 @@ from typing import Literal
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel
 
+try:
+    from .soc_service import (
+        ensure_schema,
+        evaluate_threat_indicator,
+        get_database_path,
+        open_database,
+        record_response_approval,
+    )
+except ImportError:
+    from soc_service import (
+        ensure_schema,
+        evaluate_threat_indicator,
+        get_database_path,
+        open_database,
+        record_response_approval,
+    )
+
 app = FastAPI(title="SOC Nexus Learning API", version="0.1.0")
-DATABASE_PATH = Path(__file__).with_name("soc_nexus.db")
+DATABASE_PATH = get_database_path()
 
 ALERTS = [
     {"id": 1024, "timestamp": "2026-08-27T08:42:00Z", "severity": "High", "source": "Wazuh", "host": "WIN-CLIENT-01", "source_ip": "185.220.101.17", "destination_ip": "10.24.8.31", "status": "Open", "description": "Suspicious PowerShell activity detected with an encoded command.", "technique_id": "T1059.001"},
@@ -26,18 +43,12 @@ class ResponseApproval(BaseModel):
     action: Literal["Isolate endpoint", "Block IP", "Block domain", "Terminate suspicious process", "Disable user"]
     approved_by: str
 
-def database() -> sqlite3.Connection:
-    connection = sqlite3.connect(DATABASE_PATH)
-    connection.row_factory = sqlite3.Row
-    return connection
+def database():
+    return open_database(DATABASE_PATH)
+
 
 def initialize_database() -> None:
-    with database() as connection:
-        connection.execute("""CREATE TABLE IF NOT EXISTS incidents (
-            id TEXT PRIMARY KEY, title TEXT NOT NULL, severity TEXT NOT NULL,
-            status TEXT NOT NULL, response_action TEXT, approved_by TEXT,
-            created_at TEXT NOT NULL
-        )""")
+    ensure_schema(DATABASE_PATH)
 
 @app.on_event("startup")
 def on_startup() -> None:
@@ -65,14 +76,20 @@ def alert_detail(alert_id: int) -> dict:
 
 @app.get("/threat/{indicator}")
 def threat_lookup(indicator: str) -> dict:
-    malicious = indicator in {"185.220.101.17", "4a7d1ed414474e4033ac29ccb8653d9b"}
-    return {"indicator": indicator, "verdict": "Malicious" if malicious else "Clean", "detections": 42 if malicious else 0, "confidence": 96 if malicious else 88, "mode": "mock fallback"}
+    try:
+        return evaluate_threat_indicator(indicator)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
 
 @app.post("/responses/approve")
 def approve_response(approval: ResponseApproval) -> dict:
-    created_at = datetime.now(timezone.utc).isoformat()
-    with database() as connection:
-        connection.execute("""INSERT OR REPLACE INTO incidents
-            (id, title, severity, status, response_action, approved_by, created_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?)""", (approval.incident_id, "Mock SOC incident", "High", "Contained", approval.action, approval.approved_by, created_at))
-    return {"ok": True, "message": f"{approval.action} approved by {approval.approved_by} and simulated. No external system was changed."}
+    try:
+        return record_response_approval(
+            approval.incident_id,
+            approval.action,
+            approval.approved_by,
+            db_path=DATABASE_PATH,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
