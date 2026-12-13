@@ -120,6 +120,8 @@ export function getIncidents() {
 }
 
 export function createIncident(alertId: number, assignedAnalyst: string) {
+  const analyst = assignedAnalyst.trim();
+  if (!analyst) throw new Error("Assigned analyst is required.");
   const alert = alerts.find((item) => item.id === alertId);
   if (!alert) throw new Error(`Alert ${alertId} was not found.`);
   const existing = incidents.find((incident) => incident.relatedAlertIds.includes(alertId));
@@ -133,7 +135,7 @@ export function createIncident(alertId: number, assignedAnalyst: string) {
     createdAt: new Date().toISOString(),
     affectedHosts: [alert.host],
     relatedAlertIds: [alert.id],
-    assignedAnalyst,
+    assignedAnalyst: analyst,
     responseApproved: false,
   };
   incidents = [incident, ...incidents];
@@ -222,7 +224,10 @@ export function setIntegrationMode(mode: IntegrationMode, actorRole: "Admin" | "
 }
 
 export function getTools() {
-  return mockTools.map((tool) => ({ ...tool, mode: tool.connector === "MITRE" ? "Connected" : integrationMode === "mock" ? "Mock fallback" : "Mock fallback" }));
+  return mockTools.map((tool) => ({
+    ...tool,
+    mode: tool.connector === "MITRE" ? ("Connected" as const) : ("Mock fallback" as const),
+  }));
 }
 
 export function testTool(toolId: string, input?: string) {

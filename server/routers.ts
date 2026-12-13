@@ -33,14 +33,14 @@ export const appRouter = router({
       await recordInvestigation(result);
       return result;
     }),
-    threatLookup: publicProcedure.input(z.object({ value: z.string(), kind: z.enum(["IP", "Domain", "Hash"]) })).mutation(({ input }) => soc.lookUpThreat(input.value, input.kind)),
+    threatLookup: publicProcedure.input(z.object({ value: z.string().trim().min(1), kind: z.enum(["IP", "Domain", "Hash"]) })).mutation(({ input }) => soc.lookUpThreat(input.value, input.kind)),
     endpoints: publicProcedure.input(z.object({ hostname: z.string().optional() }).optional()).query(({ input }) => soc.getEndpoints(input?.hostname)),
     network: publicProcedure.input(z.object({ host: z.string().optional(), risk: z.enum(["All", "Critical", "High", "Medium", "Low"]).optional() }).optional()).query(({ input }) => soc.getNetwork(input)),
     techniques: publicProcedure.query(() => soc.getTechniques()),
     incidents: publicProcedure.query(() => soc.getIncidents()),
-    createIncident: publicProcedure.input(z.object({ alertId: z.number(), assignedAnalyst: z.string().min(1) })).mutation(({ input }) => soc.createIncident(input.alertId, input.assignedAnalyst)),
-    updateIncidentStatus: publicProcedure.input(z.object({ incidentId: z.string(), status: z.enum(["New", "Investigating", "Contained", "Resolved"]) })).mutation(({ input }) => soc.updateIncidentStatus(input.incidentId, input.status)),
-    approveResponse: publicProcedure.input(z.object({ incidentId: z.string(), action: z.string().min(1) })).mutation(async ({ input }) => {
+    createIncident: publicProcedure.input(z.object({ alertId: z.number(), assignedAnalyst: z.string().trim().min(1) })).mutation(({ input }) => soc.createIncident(input.alertId, input.assignedAnalyst)),
+    updateIncidentStatus: publicProcedure.input(z.object({ incidentId: z.string().trim().min(1), status: z.enum(["New", "Investigating", "Contained", "Resolved"]) })).mutation(({ input }) => soc.updateIncidentStatus(input.incidentId, input.status)),
+    approveResponse: publicProcedure.input(z.object({ incidentId: z.string().trim().min(1), action: z.string().trim().min(1) })).mutation(async ({ input }) => {
       const result = soc.approveResponse(input.incidentId, input.action);
       await recordResponse(input.incidentId, input.action, result.result);
       return result;
@@ -50,7 +50,7 @@ export const appRouter = router({
       await recordReport(report);
       return report;
     }),
-    assistant: publicProcedure.input(z.object({ message: z.string().min(1) })).mutation(({ input }) => soc.askAssistant(input.message)),
+    assistant: publicProcedure.input(z.object({ message: z.string().trim().min(1) })).mutation(({ input }) => soc.askAssistant(input.message)),
     tools: publicProcedure.query(() => soc.getTools()),
     testTool: publicProcedure.input(z.object({ toolId: z.string(), input: z.string().optional() })).mutation(({ input }) => soc.testTool(input.toolId, input.input)),
     settings: publicProcedure.query(() => soc.getSettings()),
