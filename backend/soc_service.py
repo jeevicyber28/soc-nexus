@@ -111,3 +111,16 @@ def record_response_approval(
         "ok": True,
         "message": f"{cleaned_action} approved by {cleaned_approver} and simulated. No external system was changed.",
     }
+
+
+def list_incidents(db_path: Path | str | None = None, limit: int = 100) -> list[dict]:
+    """Return recorded simulated incidents ordered newest first."""
+    bounded_limit = max(1, min(int(limit), 500))
+    with open_database(db_path) as connection:
+        _ensure_incidents_table(connection)
+        rows = connection.execute(
+            """SELECT id, title, severity, status, response_action, approved_by, created_at
+            FROM incidents ORDER BY created_at DESC LIMIT ?""",
+            (bounded_limit,),
+        ).fetchall()
+    return [dict(row) for row in rows]
