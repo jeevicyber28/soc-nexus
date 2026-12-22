@@ -5,12 +5,9 @@ file locally when you want to study a small FastAPI/SQLite implementation of the
 same mock-first SOC API contract.
 """
 
-from datetime import datetime, timezone
-import sqlite3
-from pathlib import Path
 from typing import Literal
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Query
 from pydantic import BaseModel
 
 try:
@@ -18,6 +15,7 @@ try:
         ensure_schema,
         evaluate_threat_indicator,
         get_database_path,
+        list_incidents,
         open_database,
         record_response_approval,
     )
@@ -26,6 +24,7 @@ except ImportError:
         ensure_schema,
         evaluate_threat_indicator,
         get_database_path,
+        list_incidents,
         open_database,
         record_response_approval,
     )
@@ -80,6 +79,11 @@ def threat_lookup(indicator: str) -> dict:
         return evaluate_threat_indicator(indicator)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@app.get("/incidents")
+def get_incidents(limit: int = Query(default=100, ge=1, le=500)) -> list[dict]:
+    return list_incidents(db_path=DATABASE_PATH, limit=limit)
 
 
 @app.post("/responses/approve")
