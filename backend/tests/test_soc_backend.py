@@ -16,6 +16,7 @@ from soc_service import (  # noqa: E402
     ensure_schema,
     evaluate_threat_indicator,
     get_database_path,
+    list_incidents,
     open_database,
     record_response_approval,
 )
@@ -103,3 +104,18 @@ def test_backend_python_modules_parse_cleanly() -> None:
     for filename in ("main.py", "soc_service.py"):
         source = (BACKEND_DIR / filename).read_text(encoding="utf-8")
         ast.parse(source, filename=filename)
+
+
+def test_list_incidents_empty_ordering_and_limit_clamping(tmp_path: Path) -> None:
+    db_file = tmp_path / "list.db"
+    assert list_incidents(db_path=db_file) == []
+
+    record_response_approval("INC-2026-001", "Block IP", "Analyst A", db_path=db_file)
+    record_response_approval("INC-2026-002", "Isolate endpoint", "Analyst B", db_path=db_file)
+
+    all_rows = list_incidents(db_path=db_file)
+    assert [row["id"] for row in all_rows] == ["INC-2026-002", "INC-2026-001"]
+
+    clamped = list_incidents(db_path=db_file, limit=0)
+    assert len(clamped) == 1
+    assert clamped[0]["id"] == "INC-2026-002"
